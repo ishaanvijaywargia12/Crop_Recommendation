@@ -1,0 +1,12 @@
+{
+  "file": "Augmented_Crop_recommendation.csv",
+  "rows": 46200,
+  "split": "random stratified 80/20, seed 42 (as in the old notebook)",
+  "model": "RandomForest(300)",
+  "test_accuracy": 0.9989177489177489,
+  "test_macro_f1": 0.9989177044352204,
+  "test_rows_with_exact_feature_match_in_train": 667,
+  "share_exact_match": 0.07218614718614719,
+  "median_nn_dist_std_units": 0.09676390688087154,
+  "p90_nn_dist_std_units": 0.15813531885567053
+}

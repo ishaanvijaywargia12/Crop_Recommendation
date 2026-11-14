@@ -1,97 +1,128 @@
-import numpy as np
-import pandas as pd
-from flask import Flask, render_template, request, redirect, url_for
-from sklearn.ensemble import RandomForestClassifier
-import pickle
-from pymongo import MongoClient
+"""Flask app: existing pages + MongoDB forum, plus POST /api/recommend with SHAP explanations."""
+from __future__ import annotations
+
+import os
 from datetime import datetime
 
-# Initialize the Flask application
-app = Flask(__name__)
+from bson import ObjectId
+from bson.errors import InvalidId
+from flask import Flask, jsonify, redirect, render_template, request, url_for
+from pymongo import MongoClient
+from pymongo.errors import PyMongoError
 
-# Connect to MongoDB
-client = MongoClient('mongodb://localhost:27017/')
-db = client['crop_recommendation']
-forum_posts_collection = db['forum_posts']
+from crop_reco import RAW_FEATURES
+from crop_reco.serving import Recommender
+from crop_reco.validation import validate
 
-# Load the trained model (assuming it's saved as 'model.pkl')
-with open('model.pkl', 'rb') as model_file:
-    model = pickle.load(model_file)
+FORM_FIELDS = {"Nitrogen": "N", "Phosphorus": "P", "Potassium": "K", "Temperature": "temperature",
+               "Humidity": "humidity", "Ph": "ph", "Rainfall": "rainfall"}
 
-# Route to display the index page with the form
-@app.route('/')
-def index():
-    # Fetch all forum posts from the MongoDB collection
-    posts = forum_posts_collection.find().sort('created_at', -1)  # Sort by creation date
-    return render_template('index.html', posts=posts)
 
-@app.route('/farming-practices')
-def farming_practices():
-    return render_template('farming-practices.html')
+class Forum:
+    """Thin MongoDB wrapper. Connects lazily and degrades to 'forum unavailable' instead of crashing."""
 
-# Route to handle form submission and prediction
-@app.route('/predict', methods=['POST'])
-def predict():
-    if request.method == 'POST':
-        # Extracting the input features from the form
-        N = float(request.form['Nitrogen'])
-        P = float(request.form['Phosphorus'])
-        K = float(request.form['Potassium'])
-        temp = float(request.form['Temperature'])
-        humidity = float(request.form['Humidity'])
-        ph = float(request.form['Ph'])
-        rainfall = float(request.form['Rainfall'])
-        
-        # Combine these features into a list
-        input_features = [N, P, K, temp, humidity, ph, rainfall]
-        
-        # Convert the input features to a numpy array and reshape for prediction
-        input_features = np.array(input_features).reshape(1, -1)
+    def __init__(self, uri=None, db_name="crop_recommendation"):
+        self.uri = uri or os.environ.get("MONGO_URI", "mongodb://localhost:27017/")
+        self.db_name = db_name
+        self._coll = None
 
-        # Make the prediction using the loaded model
-        prediction = model.predict(input_features)
-        
-        # Return the prediction result as a string
-        return render_template('index.html', prediction_text=f'The best crop for the given input is: {prediction[0]}')
+    @property
+    def coll(self):
+        if self._coll is None:
+            client = MongoClient(self.uri, serverSelectionTimeoutMS=2000)
+            self._coll = client[self.db_name]["forum_posts"]
+        return self._coll
 
-# Route to handle posting a new forum post
-@app.route('/post', methods=['POST'])
-def post():
-    if request.method == 'POST':
-        # Extracting the data from the form
-        title = request.form['title']
-        content = request.form['content']
-        created_at = datetime.now().strftime("%Y-%m-%dT%H:%M:%S")
-        
-        # Create a new forum post document
-        new_post = {
-            'title': title,
-            'content': content,
-            'comments': [],
-            'created_at': created_at
-        }
+    def posts(self):
+        try:
+            return list(self.coll.find().sort("created_at", -1))
+        except PyMongoError:
+            return []
 
-        # Insert the post into the MongoDB collection
-        forum_posts_collection.insert_one(new_post)
-        
-        # Redirect back to the home page to display the updated posts
-        return redirect(url_for('index'))
+    def add_post(self, title, content):
+        self.coll.insert_one({"title": title, "content": content, "comments": [],
+                              "created_at": datetime.now().strftime("%Y-%m-%dT%H:%M:%S")})
 
-# Route to add a comment to a post
-@app.route('/add_comment/<post_id>', methods=['POST'])
-def add_comment(post_id):
-    if request.method == 'POST':
-        # Extract comment from the form
-        comment = request.form['comment']
-        
-        # Find the post by ID and add the comment to the post's 'comments' list
-        forum_posts_collection.update_one(
-            {'_id': post_id},
-            {'$push': {'comments': {'comment': comment, 'created_at': datetime.now().strftime("%Y-%m-%dT%H:%M:%S")}}}
-        )
-        
-        # Redirect to the homepage after adding the comment
-        return redirect(url_for('index'))
+    def add_comment(self, post_id, comment):
+        try:
+            oid = ObjectId(post_id)
+        except InvalidId:
+            return False
+        self.coll.update_one({"_id": oid}, {"$push": {"comments": {
+            "comment": comment, "created_at": datetime.now().strftime("%Y-%m-%dT%H:%M:%S")}}})
+        return True
 
-if __name__ == '__main__':
-    app.run(debug=True)
+
+def create_app(recommender=None, forum=None):
+    app = Flask(__name__)
+    app.config["RECOMMENDER"] = recommender or Recommender.load_latest()
+    forum = forum or Forum()
+
+    def rec():
+        return app.config["RECOMMENDER"]
+
+    @app.route("/")
+    def index():
+        return render_template("index.html", posts=forum.posts())
+
+    @app.route("/farming-practices")
+    def farming_practices():
+        return render_template("farming-practices.html")
+
+    @app.route("/healthz")
+    def healthz():
+        return jsonify(status="ok", model_version=rec().version)
+
+    @app.route("/predict", methods=["POST"])
+    def predict():
+        raw = {}
+        for form_name, key in FORM_FIELDS.items():
+            try:
+                raw[key] = float(request.form[form_name])
+            except (KeyError, ValueError):
+                raw[key] = None
+        clean, errors = validate(raw)
+        if errors:
+            text = "Please check your inputs: " + "; ".join(errors)
+        else:
+            out = rec().recommend(clean)
+            text = f"The best crop for the given input is: {out['crop']} ({out['confidence']:.0%} confidence)"
+        return render_template("index.html", prediction_text=text, posts=forum.posts())
+
+    @app.route("/api/recommend", methods=["POST"])
+    def api_recommend():
+        payload = request.get_json(silent=True)
+        if payload is None:
+            return jsonify(error="invalid_request", details=["body must be valid JSON"]), 400
+        clean, errors = validate(payload)
+        if errors:
+            return jsonify(error="validation_failed", details=errors), 422
+        return jsonify(rec().recommend(clean))
+
+    @app.route("/post", methods=["POST"])
+    def post():
+        forum.add_post(request.form["title"], request.form["content"])
+        return redirect(url_for("index"))
+
+    @app.route("/add_comment/<post_id>", methods=["POST"])
+    def add_comment(post_id):
+        forum.add_comment(post_id, request.form["comment"])
+        return redirect(url_for("index"))
+
+    @app.errorhandler(404)
+    def not_found(_):
+        if request.path.startswith("/api/"):
+            return jsonify(error="not_found"), 404
+        return "Not found", 404
+
+    @app.errorhandler(405)
+    def bad_method(_):
+        if request.path.startswith("/api/"):
+            return jsonify(error="method_not_allowed"), 405
+        return "Method not allowed", 405
+
+    return app
+
+
+if __name__ == "__main__":
+    create_app().run(debug=os.environ.get("FLASK_DEBUG") == "1")
