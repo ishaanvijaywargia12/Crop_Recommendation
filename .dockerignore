@@ -1,0 +1,15 @@
+.git
+.venv
+venv
+__pycache__
+*.pyc
+tests
+results
+docs
+scripts
+*.ipynb
+*.csv
+*.png
+*.pkl
+index.html
+farming-practices.html

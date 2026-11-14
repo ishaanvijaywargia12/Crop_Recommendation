@@ -1,0 +1,12 @@
+# Render Blueprint (prepared, NOT deployed). Render builds the Dockerfile and auto-deploys on pushes to main.
+services:
+  - type: web
+    name: crop-recommendation
+    runtime: docker
+    plan: free
+    branch: main
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: MONGO_URI        # MongoDB Atlas connection string (set in the Render dashboard)
+        sync: false

@@ -209,3 +209,4 @@ __marimo__/
 # Added for the upgrade
 .venv/
 .DS_Store
+results/*.log
