@@ -1,0 +1,14 @@
+{
+  "source": "Crop_recommendation.csv",
+  "rows": 2200,
+  "n_classes": 22,
+  "rows_per_class_min": 100,
+  "rows_per_class_max": 100,
+  "exact_duplicate_rows": 0,
+  "missing_values": 0,
+  "train_rows": 1760,
+  "test_rows": 440,
+  "seed": 42,
+  "test_size": 0.2,
+  "test_rows_with_exact_feature_match_in_train": 0
+}

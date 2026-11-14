@@ -1,0 +1,33 @@
+{
+  "selection_rule": "max CV macro-F1 (5-fold, training split only), features in {raw, raw+fuzzy}",
+  "best_overall": {
+    "model": "random_forest",
+    "features": "raw",
+    "cv_macro_f1_mean": 0.9937136490573761,
+    "test_accuracy": 0.9931818181818182,
+    "test_macro_f1": 0.9931775541531639,
+    "accuracy_ci95": [
+      0.9840909090909091,
+      1.0
+    ],
+    "macro_f1_ci95": [
+      0.9845953349083034,
+      1.0
+    ]
+  },
+  "best_tree_model": {
+    "model": "random_forest",
+    "features": "raw",
+    "cv_macro_f1_mean": 0.9937136490573761,
+    "test_accuracy": 0.9931818181818182,
+    "test_macro_f1": 0.9931775541531639,
+    "accuracy_ci95": [
+      0.9840909090909091,
+      1.0
+    ],
+    "macro_f1_ci95": [
+      0.9845953349083034,
+      1.0
+    ]
+  }
+}
