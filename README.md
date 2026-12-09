@@ -120,13 +120,13 @@ Environment variables: `MONGO_URI` (forum only), `PORT` (container, default 8000
 | Serving | Flask, gunicorn, Docker (python:3.9-slim) |
 | Storage | MongoDB via pymongo (forum only) |
 | Testing | pytest |
-| Prepared, not yet run | GitHub Actions workflow, Render Blueprint |
+| Prepared | GitHub Actions workflow (currently failing at setup, see Limitations), Render Blueprint (not deployed) |
 
 ## Limitations
 
 - **Easy, in-distribution dataset.** The Kaggle data is clean and balanced (100 rows per crop). About 99% here is not evidence of accuracy on real farms.
 - **Not deployed.** `render.yaml` is ready but nothing is live.
-- **CI has never run.** `.github/workflows/ci.yml` (pytest, then a Docker build and smoke test) is written; the Docker image was built and smoke-tested locally only.
+- **CI currently fails at setup.** `.github/workflows/ci.yml` (pytest, then a Docker build and smoke test) pins Python 3.9, which GitHub's current Ubuntu runners no longer provide, so no tests run there yet. The 37 tests pass locally, and the Docker image was built and smoke-tested locally only.
 - **Fuzzy ranges are heuristics,** not validated by an agronomist: one feature per input, no rule base, no per-crop sets, no sensitivity analysis of the ranges.
 - **Single test split** (seed 42) and untuned hyper-parameters. Repeated CV checks only the ablation's robustness.
 - **Legacy files.** `Crop_Recommendation_Project.ipynb` and `crop_recommendation_project.py` are the original work and still show the leaky 99.9% numbers. They are kept for reference; the results above replace them.
