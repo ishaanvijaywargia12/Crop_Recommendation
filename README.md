@@ -2,7 +2,7 @@
 
 Recommends one of 22 crops from soil and climate readings (N, P, K, temperature, humidity, pH, rainfall). The interesting part is the evaluation: the original 99.89% accuracy turned out to be data leakage, so the evaluation was rebuilt from scratch, a fuzzy-logic feature layer was tested with an ablation, and the chosen model is served through a Flask API that explains each prediction with SHAP.
 
-![Python](https://img.shields.io/badge/Python-3.9-blue) ![tests](https://img.shields.io/badge/pytest-37%20tests-informational) ![scikit-learn](https://img.shields.io/badge/scikit--learn-1.6-orange)
+[![CI](https://github.com/ishaanvijaywargia12/Crop_Recommendation/actions/workflows/ci.yml/badge.svg)](https://github.com/ishaanvijaywargia12/Crop_Recommendation/actions/workflows/ci.yml) ![Python](https://img.shields.io/badge/Python-3.9-blue) ![tests](https://img.shields.io/badge/pytest-37%20tests-informational) ![scikit-learn](https://img.shields.io/badge/scikit--learn-1.6-orange)
 
 ## Highlights
 
@@ -120,13 +120,13 @@ Environment variables: `MONGO_URI` (forum only), `PORT` (container, default 8000
 | Serving | Flask, gunicorn, Docker (python:3.9-slim) |
 | Storage | MongoDB via pymongo (forum only) |
 | Testing | pytest |
-| Prepared | GitHub Actions workflow (currently failing at setup, see Limitations), Render Blueprint (not deployed) |
+| CI and deploy | GitHub Actions (pytest in `python:3.9-slim`, then Docker build and smoke test); Render Blueprint prepared, not deployed |
 
 ## Limitations
 
 - **Easy, in-distribution dataset.** The Kaggle data is clean and balanced (100 rows per crop). About 99% here is not evidence of accuracy on real farms.
 - **Not deployed.** `render.yaml` is ready but nothing is live.
-- **CI currently fails at setup.** `.github/workflows/ci.yml` (pytest, then a Docker build and smoke test) pins Python 3.9, which GitHub's current Ubuntu runners no longer provide, so no tests run there yet. The 37 tests pass locally, and the Docker image was built and smoke-tested locally only.
+- **CI covers tests and the container, not deployment.** [.github/workflows/ci.yml](.github/workflows/ci.yml) runs the 37 tests inside `python:3.9-slim` (the same Python as the image), then builds the Docker image and smoke-tests `/healthz` and `/api/recommend`. Python 3.9 is end-of-life; the pins were kept because the saved model was trained with them.
 - **Fuzzy ranges are heuristics,** not validated by an agronomist: one feature per input, no rule base, no per-crop sets, no sensitivity analysis of the ranges.
 - **Single test split** (seed 42) and untuned hyper-parameters. Repeated CV checks only the ablation's robustness.
 - **Legacy files.** `Crop_Recommendation_Project.ipynb` and `crop_recommendation_project.py` are the original work and still show the leaky 99.9% numbers. They are kept for reference; the results above replace them.
